@@ -71,6 +71,8 @@ public struct SettingsRow: Identifiable, Sendable {
     /// The values that turn the nested rows off: for a `.choice` or `.number` row the words listed; a `.toggle` is
     /// off unless `yes`, as long as the set is not empty (an empty set keeps its nested rows active).
     public let offValues: Set<String>
+    /// Remove dependent controls from the page and keyboard loop while their parent is off.
+    public let hidesInactiveNested: Bool
     /// For a `.color` row: value words that stand for colours (`light` → `#ffffff,#cccccc`), so the wells show them.
     public let colorNames: [String: String]
     /// For an `.icon` row: finds one value's picture for the row; nil: the row looks it up in the choices.
@@ -82,13 +84,14 @@ public struct SettingsRow: Identifiable, Sendable {
     /// `offValues` nil: `["no"]` for a `.toggle`, none for the other kinds.
     public init(key: String?, kind: RowKind, title: String, description: String? = nil, symbol: String? = nil,
                 nested: [SettingsRow] = [], expands: [SettingsRow] = [], offValues: Set<String>? = nil,
-                colorNames: [String: String] = [:], iconLookup: (@MainActor @Sendable (String) -> IconChoice?)? = nil) {
+                hidesInactiveNested: Bool = false, colorNames: [String: String] = [:], iconLookup: (@MainActor @Sendable (String) -> IconChoice?)? = nil) {
         self.key = key
         self.kind = kind
         self.title = title
         self.description = description
         self.symbol = symbol
         self.nested = nested
+        self.hidesInactiveNested = hidesInactiveNested
         self.expands = expands
         if let offValues {
             self.offValues = offValues
@@ -162,9 +165,9 @@ public extension SettingsRow {
     /// `off`: the words that turn the nested rows inactive (by default `no`).
     static func choice(_ key: String, _ title: String, _ items: [(word: String, title: String)],
                        symbol: String? = nil, description: String? = nil,
-                       nested: [SettingsRow] = [], off: Set<String> = ["no"]) -> SettingsRow {
+                       nested: [SettingsRow] = [], off: Set<String> = ["no"], hidesInactiveNested: Bool = false) -> SettingsRow {
         SettingsRow(key: key, kind: .choice(items), title: title, description: description, symbol: symbol,
-                    nested: nested, offValues: off)
+                    nested: nested, offValues: off, hidesInactiveNested: hidesInactiveNested)
     }
 
     /// `off`: the values (as the store spells them, e.g. `0`, `no`) that turn the nested rows inactive.

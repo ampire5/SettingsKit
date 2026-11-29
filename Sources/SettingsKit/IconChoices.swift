@@ -603,6 +603,7 @@ private struct IconCell: View {
 
 /// The settings row's control: the current picture and its name, and Choose… that opens the grid in a popover.
 struct IconRowControl: View {
+    @Environment(\.controlCaption) private var caption
     @Environment(SettingsModel.self) private var model
     @Environment(\.isEnabled) private var isEnabled
     let key: String
@@ -617,6 +618,7 @@ struct IconRowControl: View {
         let value = model.value(key)
         HStack(spacing: 12) {
             IconThumbnail(choice: choice ?? IconChoice(word: value), side: 80)
+                .accessibilityHidden(true)
             Text(IconChoice.title(of: value))
                 .font(.system(size: 13)).lineLimit(1).truncationMode(.middle)
                 .frame(maxWidth: 140, alignment: .trailing)
@@ -626,6 +628,9 @@ struct IconRowControl: View {
                 grid = IconGridModel(choices: choices, folder: folder, current: { model.value(key) },
                                      onPick: { model.set(key, $0) })
             }
+            .accessibilityLabel("Choose \(caption.title)")
+            .accessibilityValue(IconChoice.title(of: value))
+            .accessibilityHint(caption.help)
             .popover(isPresented: Binding(get: { grid != nil }, set: { if !$0 { grid = nil } }), arrowEdge: .bottom) {
                 if let grid {
                     IconGridView(model: grid) { self.grid = nil }

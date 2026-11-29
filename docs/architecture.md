@@ -27,7 +27,9 @@ and written through the store → that key's state updates. Navigation belongs t
 Pages already built are retained when hidden. Avoid rebuilding pages on navigation or propagating changing
 modifiers through all inactive controls. Store callbacks are on the main actor: slow persistence must be handled by
 the application adapter without blocking input. `Debouncer.swift` coalesces delayed edits; complete editing when
-switching pages or closing the window. Pop-up choices should remain lazy until first opening.
+switching pages or closing the window. Pop-up choices should remain lazy until first opening. Rows provide their visible title and current help or validation
+message to their SwiftUI and AppKit controls. A choice may hide its dependent rows while inactive. Their keys
+remain registered for resets and external updates.
 
 ## Where to change and verify
 
