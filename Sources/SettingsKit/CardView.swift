@@ -14,12 +14,12 @@ struct CardView: View {
     /// One displayed line: a row, or one item of an open `.flags` row.
     enum Line: Identifiable {
         case row(SettingsRow, nested: Bool, enabled: Bool)
-        case flag(key: String, word: String, title: String, enabled: Bool)
+        case flag(key: String, word: String, title: String, help: String, enabled: Bool)
 
         var id: String {
             switch self {
             case .row(let row, _, _): row.id
-            case .flag(let key, let word, _, _): "\(key)=\(word)"
+            case .flag(let key, let word, _, _, _): "\(key)=\(word)"
             }
         }
         var nested: Bool {
@@ -45,8 +45,8 @@ struct CardView: View {
                             RowView(row: row, nested: nested, expanded: isExpanded(row)) { toggleExpanded(row) }
                                 .disabled(!enabled)
                         }
-                    case .flag(let key, let word, let title, let enabled):
-                        FlagItemView(key: key, word: word, title: title).disabled(!enabled)
+                    case .flag(let key, let word, let title, let help, let enabled):
+                        FlagItemView(key: key, word: word, title: title, help: help).disabled(!enabled)
                     }
                 }
                 .overlay(alignment: .top) {
@@ -77,13 +77,15 @@ struct CardView: View {
         var result: [Line] = [.row(row, nested: nested, enabled: enabled)]
         var childrenEnabled = enabled
         if let key = row.key, row.turnsNestedOff(value: model.value(key)) { childrenEnabled = false }
-        result += row.nested.flatMap { lines(for: $0, nested: true, enabled: childrenEnabled) }
+        if childrenEnabled || !row.hidesInactiveNested {
+            result += row.nested.flatMap { lines(for: $0, nested: true, enabled: childrenEnabled) }
+        }
         if isExpanded(row) {
             switch row.kind {
             case .group:
                 result += row.expands.flatMap { lines(for: $0, nested: true, enabled: enabled) }
             case .flags(let key, let items):
-                result += items.map { .flag(key: key, word: $0.word, title: $0.title, enabled: enabled) }
+                result += items.map { .flag(key: key, word: $0.word, title: $0.title, help: row.description ?? "", enabled: enabled) }
             default: break
             }
         }

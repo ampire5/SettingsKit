@@ -1,6 +1,16 @@
 import AppKit
 import SwiftUI
 
+/// The visible setting that owns the focused control, including its current validation message.
+struct ControlCaption {
+    var title = ""
+    var help = ""
+}
+
+extension EnvironmentValues {
+    @Entry var controlCaption = ControlCaption()
+}
+
 /// One row: symbol (or indent), title, description (or the key's error in red), and the kind's control.
 /// Row 40 pt (nested 32): vertical padding 12 (8) around a 16 pt line; the control is centred on the
 /// title's line. An icon row grows to fit its 80 pt preview. Text at x 36 (nested 44) from the card edge.
@@ -37,6 +47,7 @@ struct RowView: View {
         }
         .padding(.vertical, nested ? 8 : 12)
         .padding(.trailing, 8)
+        .environment(\.controlCaption, ControlCaption(title: row.title, help: helpText))
         .contentShape(Rectangle())
         .gesture(TapGesture().onEnded { toggleExpanded() }, isEnabled: hasChevron)
         .background { if ui.isMatch(row.id, on: pageID) { MatchOutline() } }
@@ -45,13 +56,31 @@ struct RowView: View {
         }
     }
 
+    private var helpText: String {
+        if let key = row.key, let error = model.error(key) { return error }
+        return row.description ?? ""
+    }
+
     /// The title (its tooltip is the key name) and, when the value differs from the default, a small dot.
     private var titleLine: some View {
         HStack(spacing: 6) {
-            Text(row.title)
+            let title = Text(row.title)
                 .font(.system(size: nested ? 12 : 13))
                 .foregroundStyle(isEnabled ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
                 .ifLet(row.key) { $0.help($1) }
+            if hasChevron {
+                title.focusable(interactions: .activate)
+                    .onKeyPress(keys: [.space, .return]) { _ in
+                        toggleExpanded()
+                        return .handled
+                    }
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+                    .accessibilityHint(helpText)
+                    .accessibilityAction { toggleExpanded() }
+            } else {
+                title
+            }
             if let key = row.key, model.isModified(key) {
                 Circle().fill(.secondary).frame(width: 6, height: 6)
                     .help("Changed from the default")
@@ -85,6 +114,7 @@ struct RowView: View {
                 .foregroundStyle(isEnabled ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
                 .frame(width: 24, height: 16)
                 .padding(.horizontal, 6)
+                .accessibilityHidden(true)
         } else {
             Color.clear.frame(width: nested ? 44 : 36, height: 1)
         }
@@ -103,16 +133,17 @@ struct RowView: View {
         switch row.kind {
         case .toggle:
             if let key = row.key {
-                Toggle("", isOn: Binding(get: { model.value(key) == "yes" },
+                Toggle(row.title, isOn: Binding(get: { model.value(key) == "yes" },
                                          set: { model.set(key, $0 ? "yes" : "no") }))
                     .labelsHidden().toggleStyle(.switch).controlSize(.mini)
+                    .accessibilityHint(helpText)
             }
         case .choice(let items):
             if let key = row.key { ChoicePicker(key: key, items: items) }
         case .number(let unit, let step):
             if let key = row.key {
                 HStack(spacing: 6) {
-                    KeyField(key: key, placeholder: nil, alignment: .right, step: step)
+                    KeyField(key: key, placeholder: nil, alignment: .right, step: step, unit: unit)
                         .frame(width: 72)
                     if let unit {
                         Text(unit).font(.system(size: 13))
@@ -129,11 +160,12 @@ struct RowView: View {
         case .text, .custom:
             EmptyView()
         case .button(let title, let action):
-            Button(title) { action() }
+            Button(title) { action() }.accessibilityHint(helpText)
         case .group, .flags:
             Image(systemName: "chevron.right")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
                 .rotationEffect(.degrees(expanded ? 90 : 0))
                 .padding(.trailing, 6)
         }
@@ -148,6 +180,7 @@ struct FlagItemView: View {
     let key: String
     let word: String
     let title: String
+    let help: String
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
@@ -157,8 +190,9 @@ struct FlagItemView: View {
                 .foregroundStyle(isEnabled ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
                 .frame(minHeight: 16)
             Spacer(minLength: 8)
-            Toggle("", isOn: Binding(get: { words.contains(word) }, set: { set($0) }))
+            Toggle(title, isOn: Binding(get: { words.contains(word) }, set: { set($0) }))
                 .labelsHidden().toggleStyle(.switch).controlSize(.mini)
+                .accessibilityHint(help)
                 .frame(height: 16)
         }
         .padding(.vertical, 8)
@@ -195,6 +229,7 @@ struct ChoicePicker: View {
 /// store change updates the button.
 struct ChoicePopUp: NSViewRepresentable {
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.controlCaption) private var caption
     let model: SettingsModel
     let key: String
     let value: String
@@ -212,6 +247,8 @@ struct ChoicePopUp: NSViewRepresentable {
 
     func updateNSView(_ popup: NSPopUpButton, context: Context) {
         context.coordinator.parent = self
+        popup.setAccessibilityLabel(caption.title)
+        popup.setAccessibilityHelp(caption.help)
         popup.isEnabled = isEnabled
         context.coordinator.show(value, in: popup)
     }
@@ -312,6 +349,7 @@ struct SliderControl: View {
 
     @Environment(SettingsModel.self) private var model
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.controlCaption) private var caption
     let key: String
     let range: ClosedRange<Double>
     let marks: [(value: Double, title: String)]
@@ -327,6 +365,8 @@ struct SliderControl: View {
                 if !editing { debouncer.flush() }
             }
             .labelsHidden().controlSize(.small).frame(width: 120)
+            .accessibilityLabel(caption.title)
+            .accessibilityHint(caption.help)
             Text(SettingsRow.nearestMark(value, in: marks))
                 .font(.system(size: 13).monospacedDigit())
                 .foregroundStyle(isEnabled ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
@@ -397,6 +437,7 @@ struct ColorWell: View {
     static let pause: TimeInterval = 0.25
 
     @Environment(SettingsModel.self) private var model
+    @Environment(\.controlCaption) private var caption
     let key: String
     let index: Int
     let count: Int
@@ -406,9 +447,11 @@ struct ColorWell: View {
 
     var body: some View {
         let text = ColorText.resolved(model.value(key), names: names)
-        ColorPicker("", selection: Binding(get: { state.displayed(text: text, index: index) }, set: { change($0) }),
+        let label = count == 1 ? caption.title : "\(caption.title), colour \(index + 1)"
+        ColorPicker(label, selection: Binding(get: { state.displayed(text: text, index: index) }, set: { change($0) }),
                     supportsOpacity: false)
             .labelsHidden()
+            .accessibilityHint(caption.help)
             .onChange(of: text) { state.storeChanged(hasPending: debouncer.pending != nil) }
             .onDisappear { debouncer.flush() }
     }
@@ -539,11 +582,12 @@ struct KeyField: View {
     let placeholder: String?
     let alignment: NSTextAlignment
     var step: Double?
+    var unit: String?
 
     var body: some View {
         SettingsTextField(model: model, key: key, text: model.draft(key) ?? model.value(key),
                           hasDraft: model.draft(key) != nil, invalid: model.error(key) != nil,
-                          placeholder: placeholder, alignment: alignment, step: step)
+                          placeholder: placeholder, alignment: alignment, step: step, unit: unit)
     }
 }
 
@@ -551,6 +595,7 @@ struct KeyField: View {
 /// of the key does not replace the typed text. With a `step`, ↑/↓ add or subtract it (⇧ ten times).
 struct SettingsTextField: NSViewRepresentable {
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.controlCaption) private var caption
     let model: SettingsModel
     let key: String
     /// The draft, or the value when there is none.
@@ -560,6 +605,7 @@ struct SettingsTextField: NSViewRepresentable {
     let placeholder: String?
     let alignment: NSTextAlignment
     let step: Double?
+    let unit: String?
 
     func makeNSView(context: Context) -> NSTextField {
         let field = NSTextField()
@@ -580,6 +626,8 @@ struct SettingsTextField: NSViewRepresentable {
 
     func updateNSView(_ field: NSTextField, context: Context) {
         context.coordinator.parent = self
+        field.setAccessibilityLabel(unit.map { "\(caption.title) (\($0))" } ?? caption.title)
+        field.setAccessibilityHelp(caption.help)
         field.isEnabled = isEnabled
         // A field being edited keeps its text; otherwise it shows the draft (a rejected one) or the value.
         let editing = field.currentEditor() != nil
