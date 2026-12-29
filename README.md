@@ -43,6 +43,20 @@ What else is in the box:
 
 Requirements: macOS 26+, swift-tools 6.2 (the target builds in the Swift 6 language mode).
 
+## Make controls easy to find
+
+Use `CheatSheetView` for a searchable Keys and Gestures overlay. Supply a `Sheet` to `show(_:)`, refresh it with `update(_:)` when bindings change and call `focusSearch()` to start typing. Version 0.10 exposes setting names to accessibility tools and hides inactive nested controls.
+
+```mermaid
+flowchart LR
+    A[SettingsPage] --> B[SettingsSection]
+    B --> C[SettingsCard]
+    C --> D[SettingsRow]
+    D <-->|Read and edit| E[SettingsStore]
+```
+
+[Roadmap](ROADMAP.md)
+
 ## Usage
 
 ```swift
@@ -103,7 +117,7 @@ store as `object` for every change, the store's own writes included.
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/ampire5/SettingsKit.git", from: "0.1.0"),
+    .package(url: "https://github.com/ampire5/SettingsKit.git", from: "0.10.0"),
 ],
 // in your target:
 dependencies: [.product(name: "SettingsKit", package: "SettingsKit")]
